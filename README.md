@@ -52,6 +52,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ---
 
+## Localization
+
+The UI is localized through Android string resources: Chinese is the default
+resource set and English is provided in `values-en`. The app follows the system
+language automatically.
+
 ## License
 
 [MITNC-1.0](LICENSE)
