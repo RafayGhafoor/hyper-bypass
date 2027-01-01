@@ -13,10 +13,12 @@ import android.content.ComponentName
 import android.util.Log
 import dev.finall.hyperbypass.HyperBypassApp
 import dev.finall.hyperbypass.R
+import dev.finall.hyperbypass.data.BypassConfig
 import dev.finall.hyperbypass.data.OverrideMode
 import dev.finall.hyperbypass.notify.IslandNotificationManager
 import dev.finall.hyperbypass.notify.IslandState
 import dev.finall.hyperbypass.policy.BypassPolicy
+import dev.finall.hyperbypass.power.PowerTelemetry
 import dev.finall.hyperbypass.policy.PolicyInput
 import dev.finall.hyperbypass.policy.Reason
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,10 @@ class BypassMonitorService : Service() {
     private lateinit var powerManager: PowerManager
 
     private var bypassActive = false
+    private var bypassUnhealthy = false
+    private var unhealthyTicks = 0
+    private var healthyTicks = 0
+    private var weakAdapterLatched = false
     private var lastPowerEligible = false
     private var lastMatchedPkg: String? = null
     private var lastMatchTimeMs: Long = 0L
@@ -50,6 +56,7 @@ class BypassMonitorService : Service() {
             when (intent.action) {
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     pausedSessionPkg = null
+                    resetWeakAdapterState()
                     scope.launch {
                         Log.i(TAG, "Power disconnected, disabling bypass and cancelling island")
                         app.controller.disableBypass()
@@ -147,13 +154,15 @@ class BypassMonitorService : Service() {
         }
         bypassActive = false
         app.islandManager.cancelAll()
+        resetWeakAdapterState()
         app.updateRuntime {
             it.copy(
                 serviceRunning = false,
                 bypassActive = false,
                 activeTriggerPackage = null,
                 activeTriggerLabel = "",
-                lastEventMessage = getString(R.string.status_service_stopped)
+                lastEventMessage = getString(R.string.status_service_stopped),
+                bypassUnhealthy = false
             )
         }
         scope.cancel()
@@ -166,8 +175,51 @@ class BypassMonitorService : Service() {
     private fun observeConfigChanges() {
         scope.launch {
             app.preferences.configFlow.collect {
+                // Any preference/mode/session change clears the weak-adapter latch and counters.
+                resetWeakAdapterState()
                 wakeup.trySend(Unit)
             }
+        }
+    }
+
+    private fun resetWeakAdapterState() {
+        bypassUnhealthy = false
+        weakAdapterLatched = false
+        unhealthyTicks = 0
+        healthyTicks = 0
+    }
+
+    /**
+     * Tracks charger capability while bypass is active. Positive battery current means discharging
+     * (charger can't supply the system), negative means charging.
+     */
+    private fun updateWeakAdapterState(cfg: BypassConfig, telemetry: PowerTelemetry) {
+        val currentMa = telemetry.batteryCurrentMa
+        if (currentMa <= HEALTHY_CURRENT_THRESHOLD_MA) {
+            healthyTicks++
+        } else {
+            healthyTicks = 0
+        }
+        if (bypassActive && telemetry.isExternalPowerConnected && currentMa > UNHEALTHY_CURRENT_THRESHOLD_MA) {
+            unhealthyTicks++
+        } else {
+            unhealthyTicks = 0
+        }
+        if (unhealthyTicks >= UNHEALTHY_TICK_LIMIT) {
+            if (!bypassUnhealthy) {
+                Log.w(TAG, "Weak adapter detected: ibat=${currentMa}mA while bypass active")
+            }
+            bypassUnhealthy = true
+            if (cfg.weakAdapterAutoExit) {
+                weakAdapterLatched = true
+            }
+        }
+        if (healthyTicks >= HEALTHY_TICK_LIMIT) {
+            if (bypassUnhealthy) {
+                Log.i(TAG, "Charger recovered: ibat=${currentMa}mA")
+            }
+            bypassUnhealthy = false
+            weakAdapterLatched = false
         }
     }
 
@@ -194,6 +246,7 @@ class BypassMonitorService : Service() {
             if (bypassActive) {
                 bypassActive = false
             }
+            resetWeakAdapterState()
             app.islandManager.cancelIsland()
             app.islandManager.updateStandbyIfChanged(cfg.targetPackages.size, false)
             app.updateRuntime {
@@ -201,7 +254,8 @@ class BypassMonitorService : Service() {
                     serviceRunning = true,
                     bypassActive = false,
                     telemetry = telemetry,
-                    lastEventMessage = getString(R.string.status_waiting_root)
+                    lastEventMessage = getString(R.string.status_waiting_root),
+                    bypassUnhealthy = false
                 )
             }
             return 4000L
@@ -220,6 +274,7 @@ class BypassMonitorService : Service() {
                 Log.i(TAG, "Unplugged -> bypass disabled (ibat=${telemetry.batteryCurrentMa}mA)")
             }
             bypassActive = false
+            resetWeakAdapterState()
             lastMatchedPkg = null
             pausedSessionPkg = null
             lastDecisionReason = Reason.NO_POWER
@@ -232,12 +287,15 @@ class BypassMonitorService : Service() {
                     activeTriggerPackage = null,
                     activeTriggerLabel = "",
                     telemetry = telemetry,
-                    lastEventMessage = getString(R.string.status_unplugged_standby)
+                    lastEventMessage = getString(R.string.status_unplugged_standby),
+                    bypassUnhealthy = false
                 )
             }
             requestTileRefresh()
             return Long.MAX_VALUE
         }
+
+        updateWeakAdapterState(cfg, telemetry)
 
         val screenOn = powerManager.isInteractive
         val fgPackages = if (screenOn || bypassActive) {
@@ -258,7 +316,8 @@ class BypassMonitorService : Service() {
                 lastMatchTimeMs = lastMatchTimeMs,
                 pausedSessionPkg = pausedSessionPkg,
                 bypassActive = bypassActive,
-                previousReason = lastDecisionReason
+                previousReason = lastDecisionReason,
+                weakAdapterLatched = weakAdapterLatched
             )
         )
         lastDecisionReason = decision.reason
@@ -296,6 +355,7 @@ class BypassMonitorService : Service() {
                 triggerPkg?.let { resolveAppLabel(it) } ?: ""
             )
             Reason.LOW_BATTERY -> getString(R.string.status_auto_low_battery, cfg.minBatteryPercent)
+            Reason.WEAK_ADAPTER -> getString(R.string.status_weak_adapter_release)
             Reason.IDLE -> if (topFg != null) {
                 getString(R.string.status_plugged_foreground, resolveAppLabel(topFg))
             } else {
@@ -305,11 +365,32 @@ class BypassMonitorService : Service() {
 
         if (shouldBypass) {
             val newlyActivated = !bypassActive
+            var writeOk = true
             if (!bypassActive || !telemetry.bypassVoterActive) {
-                app.controller.enableBypass(cfg.includeWireless)
+                writeOk = app.controller.enableBypass(cfg.includeWireless)
                 delay(450L)
                 telemetry = app.controller.readTelemetry()
                 Log.i(TAG, "Bypass enabled: pkg=${triggerPkg ?: "manual"}, ibat=${telemetry.batteryCurrentMa}mA")
+            }
+            // Only claim active when voter readback confirms the write landed.
+            if (!writeOk || !telemetry.bypassVoterActive) {
+                bypassActive = false
+                app.islandManager.cancelIsland()
+                app.islandManager.updateStandbyIfChanged(cfg.targetPackages.size, pluggedIn = true)
+                app.updateRuntime {
+                    it.copy(
+                        serviceRunning = true,
+                        bypassActive = false,
+                        activeTriggerPackage = null,
+                        activeTriggerLabel = "",
+                        foregroundPackage = topFg,
+                        telemetry = telemetry,
+                        lastEventMessage = getString(R.string.status_write_failed),
+                        bypassUnhealthy = bypassUnhealthy
+                    )
+                }
+                requestTileRefresh()
+                return 10_000L
             }
             bypassActive = true
             app.islandManager.updateIsland(
@@ -319,7 +400,8 @@ class BypassMonitorService : Service() {
                     triggerPackage = triggerPkg,
                     manualForced = manualForced,
                     telemetry = telemetry
-                )
+                ),
+                unhealthy = bypassUnhealthy
             )
             if (newlyActivated) {
                 app.islandManager.updateStandbyIfChanged(cfg.targetPackages.size, pluggedIn = true)
@@ -328,18 +410,39 @@ class BypassMonitorService : Service() {
         } else {
             val wasActive = bypassActive || telemetry.bypassVoterActive
             if (wasActive) {
-                app.controller.disableBypass()
+                val disableOk = app.controller.disableBypass()
                 delay(300L)
                 telemetry = app.controller.readTelemetry()
                 Log.i(TAG, "Bypass disabled: $statusMsg (ibat=${telemetry.batteryCurrentMa}mA)")
                 app.islandManager.cancelIsland()
                 app.islandManager.updateStandbyIfChanged(cfg.targetPackages.size, pluggedIn = true)
                 requestTileRefresh()
+                if (!disableOk) {
+                    bypassActive = telemetry.bypassVoterActive
+                    bypassUnhealthy = false
+                    unhealthyTicks = 0
+                    app.updateRuntime {
+                        it.copy(
+                            serviceRunning = true,
+                            bypassActive = bypassActive,
+                            activeTriggerPackage = null,
+                            activeTriggerLabel = "",
+                            foregroundPackage = topFg,
+                            telemetry = telemetry,
+                            lastEventMessage = getString(R.string.status_write_failed),
+                            bypassUnhealthy = false
+                        )
+                    }
+                    return 10_000L
+                }
             } else {
                 app.islandManager.cancelIsland()
                 app.islandManager.updateStandbyIfChanged(cfg.targetPackages.size, pluggedIn = true)
             }
             bypassActive = false
+            // Bypass is off: a weak-adapter warning no longer applies (the latch clears via healthy ticks).
+            bypassUnhealthy = false
+            unhealthyTicks = 0
         }
 
         app.updateRuntime {
@@ -350,7 +453,8 @@ class BypassMonitorService : Service() {
                 activeTriggerLabel = if (bypassActive) triggerLabel else "",
                 foregroundPackage = topFg,
                 telemetry = telemetry,
-                lastEventMessage = statusMsg
+                lastEventMessage = statusMsg,
+                bypassUnhealthy = bypassUnhealthy
             )
         }
 
@@ -383,6 +487,10 @@ class BypassMonitorService : Service() {
 
     companion object {
         private const val TAG = "HyperBypass"
+        private const val UNHEALTHY_CURRENT_THRESHOLD_MA = 150
+        private const val HEALTHY_CURRENT_THRESHOLD_MA = 100
+        private const val UNHEALTHY_TICK_LIMIT = 3
+        private const val HEALTHY_TICK_LIMIT = 3
         const val ACTION_SYNC = "dev.finall.hyperbypass.ACTION_SYNC"
         const val ACTION_PAUSE_CURRENT = "dev.finall.hyperbypass.ACTION_PAUSE_CURRENT"
         const val ACTION_FORCE_DISABLE = "dev.finall.hyperbypass.ACTION_FORCE_DISABLE"

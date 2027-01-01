@@ -12,7 +12,8 @@ enum class Reason {
     MANUAL_FORCE,
     AUTO_APP,
     SESSION_PAUSED,
-    LOW_BATTERY
+    LOW_BATTERY,
+    WEAK_ADAPTER
 }
 
 data class PolicyInput(
@@ -24,7 +25,8 @@ data class PolicyInput(
     val lastMatchTimeMs: Long,
     val pausedSessionPkg: String?,
     val bypassActive: Boolean,
-    val previousReason: Reason?
+    val previousReason: Reason?,
+    val weakAdapterLatched: Boolean = false
 )
 
 data class PolicyDecision(
@@ -48,6 +50,10 @@ object BypassPolicy {
             (cfg.includeWireless && telemetry.wirelessOnline)
         if (!externalPower) {
             return PolicyDecision(shouldBypass = false, reason = Reason.NO_POWER)
+        }
+
+        if (input.weakAdapterLatched && cfg.weakAdapterAutoExit) {
+            return PolicyDecision(shouldBypass = false, reason = Reason.WEAK_ADAPTER)
         }
 
         val topFgTarget = input.foregroundPackages.firstOrNull { it in cfg.targetPackages }

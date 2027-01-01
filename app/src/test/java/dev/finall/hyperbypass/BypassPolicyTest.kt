@@ -24,7 +24,8 @@ class BypassPolicyTest {
         exitDebounceSeconds: Int = 2,
         includeWireless: Boolean = false,
         overrideMode: OverrideMode = OverrideMode.AUTO,
-        sessionOverride: Boolean = false
+        sessionOverride: Boolean = false,
+        weakAdapterAutoExit: Boolean = false
     ) = BypassConfig(
         autoEnabled = autoEnabled,
         targetPackages = targetPackages,
@@ -32,7 +33,8 @@ class BypassPolicyTest {
         exitDebounceSeconds = exitDebounceSeconds,
         includeWireless = includeWireless,
         overrideMode = overrideMode,
-        sessionOverride = sessionOverride
+        sessionOverride = sessionOverride,
+        weakAdapterAutoExit = weakAdapterAutoExit
     )
 
     private fun telemetry(
@@ -55,7 +57,8 @@ class BypassPolicyTest {
         lastMatchTimeMs: Long = 0L,
         pausedSessionPkg: String? = null,
         bypassActive: Boolean = false,
-        previousReason: Reason? = null
+        previousReason: Reason? = null,
+        weakAdapterLatched: Boolean = false
     ) = PolicyInput(
         config = config,
         telemetry = telemetry,
@@ -65,7 +68,8 @@ class BypassPolicyTest {
         lastMatchTimeMs = lastMatchTimeMs,
         pausedSessionPkg = pausedSessionPkg,
         bypassActive = bypassActive,
-        previousReason = previousReason
+        previousReason = previousReason,
+        weakAdapterLatched = weakAdapterLatched
     )
 
     @Test
@@ -305,6 +309,73 @@ class BypassPolicyTest {
         assertTrue(decision.shouldBypass)
         assertEquals(Reason.AUTO_APP, decision.reason)
         assertTrue(decision.batteryAllowed)
+    }
+
+    @Test
+    fun weakAdapterLatchReleasesEvenManualModesWhenAutoExitEnabled() {
+        val session = BypassPolicy.evaluate(
+            input(
+                config = config(
+                    overrideMode = OverrideMode.FORCE_ON,
+                    sessionOverride = true,
+                    weakAdapterAutoExit = true
+                ),
+                telemetry = telemetry(batteryPercent = 80),
+                foregroundPackages = listOf(target),
+                weakAdapterLatched = true
+            )
+        )
+        assertFalse(session.shouldBypass)
+        assertEquals(Reason.WEAK_ADAPTER, session.reason)
+
+        val force = BypassPolicy.evaluate(
+            input(
+                config = config(overrideMode = OverrideMode.FORCE_ON, weakAdapterAutoExit = true),
+                telemetry = telemetry(batteryPercent = 80),
+                foregroundPackages = listOf(target),
+                weakAdapterLatched = true
+            )
+        )
+        assertFalse(force.shouldBypass)
+        assertEquals(Reason.WEAK_ADAPTER, force.reason)
+    }
+
+    @Test
+    fun weakAdapterLatchIgnoredWhenAutoExitDisabled() {
+        val session = BypassPolicy.evaluate(
+            input(
+                config = config(sessionOverride = true, weakAdapterAutoExit = false),
+                telemetry = telemetry(batteryPercent = 80),
+                foregroundPackages = listOf(target),
+                weakAdapterLatched = true
+            )
+        )
+        assertTrue(session.shouldBypass)
+        assertEquals(Reason.MANUAL_SESSION, session.reason)
+
+        val auto = BypassPolicy.evaluate(
+            input(
+                config = config(weakAdapterAutoExit = false),
+                telemetry = telemetry(batteryPercent = 80),
+                foregroundPackages = listOf(target),
+                weakAdapterLatched = true
+            )
+        )
+        assertTrue(auto.shouldBypass)
+        assertEquals(Reason.AUTO_APP, auto.reason)
+    }
+
+    @Test
+    fun noPowerStillWinsOverWeakAdapterLatch() {
+        val decision = BypassPolicy.evaluate(
+            input(
+                config = config(weakAdapterAutoExit = true),
+                telemetry = telemetry(usbOnline = false, wirelessOnline = false),
+                weakAdapterLatched = true
+            )
+        )
+        assertFalse(decision.shouldBypass)
+        assertEquals(Reason.NO_POWER, decision.reason)
     }
 
     @Test

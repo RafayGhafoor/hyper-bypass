@@ -36,6 +36,9 @@
     <string name="island_content_wireless">无线直供 · %1$s</string>
     <string name="island_label_manual">手动</string>
     <string name="island_label_running">运行</string>
+    <string name="island_chip_unhealthy">充电弱</string>
+    <string name="island_title_unhealthy">充电器供电不足</string>
+    <string name="island_content_unhealthy">电池放电中 · %1$d mA</string>
 
     <!-- Monitor / status messages -->
     <string name="status_not_checked">尚未检测</string>
@@ -56,6 +59,9 @@
     <string name="status_exit_debounce">切出防抖保持中 (%1$s)</string>
     <string name="status_plugged_foreground">插电监听中 · 前台: %1$s</string>
     <string name="status_plugged_waiting">插电监听中 · 等待目标应用启动</string>
+    <string name="status_weak_adapter_release">充电器供电不足，已退出旁路并恢复充电</string>
+    <string name="status_write_failed">无法应用旁路（写入失败）</string>
+    <string name="status_weak_adapter_warning">充电器供电不足：电池正在放电 (%1$d mA)</string>
     <string name="trigger_default_bypass">旁路供电</string>
 
     <!-- Main screen -->
@@ -83,13 +89,19 @@
     <string name="notice_mode_paused">已暂停旁路，恢复正常充电</string>
     <string name="notice_refreshed">已刷新实时电流与节点状态</string>
     <string name="notice_no_root">未获得 Root 权限</string>
-    <string name="check_section_title">环境与超级岛自检</string>
-    <string name="check_root_title">SukiSU Root 权限</string>
+    <string name="notice_test_needs_root">需要 Root 权限</string>
+    <string name="notice_test_needs_plug">请插电后再测试旁路</string>
+    <string name="notice_test_ok">旁路测试通过：%1$d mA</string>
+    <string name="notice_test_failed">旁路测试失败（%1$d mA）</string>
+    <string name="check_section_required">必要权限</string>
+    <string name="check_section_optional">可选设置</string>
+    <string name="check_root_title">Root 权限</string>
     <string name="check_root_ok">已授权</string>
-    <string name="check_root_missing">请在 SukiSU 中允许</string>
-    <string name="check_mca_title">Surge MCA 旁路节点</string>
-    <string name="check_mca_ok">charge_enable 可用</string>
-    <string name="check_mca_missing">未检测到节点</string>
+    <string name="check_root_missing">请授予 Root 权限</string>
+    <string name="check_mca_title">旁路控制节点</string>
+    <string name="check_mca_ok">可用</string>
+    <string name="check_mca_missing">未检测到</string>
+    <string name="action_test_bypass">测试旁路</string>
     <string name="check_notif_title">系统通知权限</string>
     <string name="check_notif_ok">已开启</string>
     <string name="check_notif_missing">点此授权</string>
@@ -98,13 +110,15 @@
     <string name="check_promoted_missing">去系统开启</string>
     <string name="check_battery_title">后台无限制保活</string>
     <string name="check_battery_ok">已豁免</string>
-    <string name="check_battery_missing">建议豁免</string>
+    <string name="check_battery_missing">未设置</string>
     <string name="policy_section_title">触发策略</string>
     <string name="policy_auto_title">自动监测目标应用</string>
     <string name="policy_auto_summary">仅在插电且亮屏时监听，拔线自动恢复充电</string>
     <string name="policy_wireless_title">无线充电也启用旁路</string>
-    <string name="policy_wireless_summary">同步控制 wl_quick / wl_buck 节点</string>
-    <string name="policy_min_battery_title">最低启用电量保护</string>
+    <string name="policy_wireless_summary">无线充电时也启用旁路</string>
+    <string name="policy_weak_adapter_title">充电器供电不足时自动退出旁路</string>
+    <string name="policy_weak_adapter_summary">默认仅提示，不自动恢复充电</string>
+    <string name="policy_min_battery_title">自动模式最低电量</string>
     <string name="policy_debounce_title">切出防抖延迟</string>
     <string name="unit_seconds">%1$d 秒</string>
     <string name="apps_section_title">自定义触发包名（已选 %1$d 个）</string>

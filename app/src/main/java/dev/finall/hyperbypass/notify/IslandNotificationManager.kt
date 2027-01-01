@@ -38,6 +38,9 @@ internal data class IslandStrings(
     val wirelessFormat: String,
     val manualLabel: String,
     val runningLabel: String,
+    val chipUnhealthy: String,
+    val unhealthyTitle: String,
+    val unhealthyContentFormat: String,
     val chipMaxLength: Int,
     val labelMaxLength: Int
 )
@@ -47,6 +50,17 @@ class IslandNotificationManager(private val context: Context) {
     private val nm: NotificationManager = context.getSystemService(NotificationManager::class.java)
     @Volatile
     private var lastStandbyState: Pair<Int, Boolean>? = null
+
+    private data class IslandSignature(
+        val chipText: String,
+        val title: String,
+        val subText: String,
+        val contentText: String,
+        val unhealthy: Boolean
+    )
+
+    @Volatile
+    private var lastIslandSignature: IslandSignature? = null
 
     fun ensureChannels() {
         val islandChannel = NotificationChannel(
@@ -126,9 +140,9 @@ class IslandNotificationManager(private val context: Context) {
      * Uses compact 3-slot layout (`contentTitle` / `subText` / `contentText`) without BigTextStyle
      * so the rear screen never wraps or truncates mid-word.
      */
-    fun buildIslandNotification(state: IslandState): Notification {
+    fun buildIslandNotification(state: IslandState, unhealthy: Boolean = false): Notification {
         ensureChannels()
-        val content = buildIslandContent(state, islandStrings())
+        val content = buildIslandContent(state, islandStrings(), unhealthy)
 
         val pauseAction = PendingIntent.getBroadcast(
             context,
@@ -157,11 +171,22 @@ class IslandNotificationManager(private val context: Context) {
             .build()
     }
 
-    fun updateIsland(state: IslandState) {
-        nm.notify(NOTIF_ID_ISLAND, buildIslandNotification(state))
+    fun updateIsland(state: IslandState, unhealthy: Boolean = false) {
+        val content = buildIslandContent(state, islandStrings(), unhealthy)
+        val signature = IslandSignature(
+            chipText = content.chipText,
+            title = content.title,
+            subText = content.subText,
+            contentText = content.contentText,
+            unhealthy = unhealthy
+        )
+        if (lastIslandSignature == signature) return
+        nm.notify(NOTIF_ID_ISLAND, buildIslandNotification(state, unhealthy))
+        lastIslandSignature = signature
     }
 
     fun cancelIsland() {
+        lastIslandSignature = null
         nm.cancel(NOTIF_ID_ISLAND)
     }
 
@@ -172,6 +197,7 @@ class IslandNotificationManager(private val context: Context) {
     }
 
     fun cancelAll() {
+        lastIslandSignature = null
         nm.cancel(NOTIF_ID_ISLAND)
         nm.cancel(NOTIF_ID_STANDBY)
         lastStandbyState = null
@@ -184,6 +210,9 @@ class IslandNotificationManager(private val context: Context) {
         wirelessFormat = context.getString(R.string.island_content_wireless),
         manualLabel = context.getString(R.string.island_label_manual),
         runningLabel = context.getString(R.string.island_label_running),
+        chipUnhealthy = context.getString(R.string.island_chip_unhealthy),
+        unhealthyTitle = context.getString(R.string.island_title_unhealthy),
+        unhealthyContentFormat = context.getString(R.string.island_content_unhealthy),
         chipMaxLength = context.resources.getInteger(R.integer.island_chip_max_length),
         labelMaxLength = context.resources.getInteger(R.integer.island_label_max_length)
     )
@@ -210,7 +239,8 @@ class IslandNotificationManager(private val context: Context) {
 
         internal fun buildIslandContent(
             state: IslandState,
-            strings: IslandStrings
+            strings: IslandStrings,
+            unhealthy: Boolean = false
         ): IslandContent {
             val t = state.telemetry
             val tempStr = String.format(Locale.US, "%.1f°C", t.batteryTempC)
@@ -221,6 +251,21 @@ class IslandNotificationManager(private val context: Context) {
                 String.format(Locale.US, "%.1fV", t.usbVoltageMv / 1000f)
             } else {
                 "--"
+            }
+
+            val subText = "$ibatCompact · $tempStr"
+
+            if (unhealthy) {
+                return IslandContent(
+                    chipText = strings.chipUnhealthy.take(strings.chipMaxLength),
+                    title = strings.unhealthyTitle,
+                    subText = subText,
+                    contentText = String.format(
+                        Locale.US,
+                        strings.unhealthyContentFormat,
+                        t.batteryCurrentMa
+                    )
+                )
             }
 
             // Keep short critical text compact for HyperIsland pill & rear screen.
@@ -238,7 +283,6 @@ class IslandNotificationManager(private val context: Context) {
                 strings.labelMaxLength
             )
             val title = String.format(Locale.US, strings.titleFormat, shortLabel)
-            val subText = "$ibatCompact · $tempStr"
             val contentText = if (t.usbOnline || t.usbVoltageMv > 0) {
                 String.format(Locale.US, strings.usbFormat, vbusStr, percentStr)
             } else {

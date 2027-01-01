@@ -54,6 +54,7 @@ import dev.finall.hyperbypass.data.OverrideMode
 import dev.finall.hyperbypass.service.BypassMonitorService
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -162,6 +163,20 @@ class MainActivity : ComponentActivity() {
                         app.preferences.update { it.copy(includeWireless = enabled) }
                         BypassMonitorService.start(this@MainActivity)
                     },
+                    onToggleWeakAdapterAutoExit = { enabled ->
+                        app.preferences.update { it.copy(weakAdapterAutoExit = enabled) }
+                        BypassMonitorService.start(this@MainActivity)
+                    },
+                    onTestBypass = {
+                        scope.launch {
+                            val message = withContext(Dispatchers.IO) {
+                                runBypassSelfTest()
+                            }
+                            notice = message
+                            permissionTick.value++
+                            BypassMonitorService.start(this@MainActivity)
+                        }
+                    },
                     onStepMinBattery = { delta ->
                         app.preferences.update {
                             it.copy(minBatteryPercent = (it.minBatteryPercent + delta).coerceIn(5, 80))
@@ -209,6 +224,39 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         permissionTick.value++
+    }
+
+    private suspend fun runBypassSelfTest(): String {
+        val tel = app.controller.readTelemetry()
+        if (!tel.rootGranted) return getString(R.string.notice_test_needs_root)
+        if (!tel.isExternalPowerConnected) return getString(R.string.notice_test_needs_plug)
+        if (app.runtimeFlow.value.bypassActive) {
+            return getString(R.string.notice_test_ok, tel.batteryCurrentMa)
+        }
+
+        var testCurrentMa = tel.batteryCurrentMa
+        var passed = false
+        try {
+            val startMs = System.currentTimeMillis()
+            val wrote = app.controller.enableBypass(app.preferences.current.includeWireless)
+            delay(2000L)
+            // Keep the 2 s write cooldown satisfied before reading/restoring.
+            val elapsed = System.currentTimeMillis() - startMs
+            if (elapsed < 2100L) delay(2100L - elapsed)
+            val activeTel = app.controller.readTelemetry()
+            testCurrentMa = activeTel.batteryCurrentMa
+            passed = wrote && activeTel.bypassVoterActive
+        } catch (_: Exception) {
+            passed = false
+        } finally {
+            // Never leave bypass latched after a self-test.
+            runCatching { app.controller.disableBypass() }
+        }
+        return if (passed && kotlin.math.abs(testCurrentMa) <= 100) {
+            getString(R.string.notice_test_ok, testCurrentMa)
+        } else {
+            getString(R.string.notice_test_failed, testCurrentMa)
+        }
     }
 
     private fun loadInstalledApps(): List<InstalledAppEntry> {
@@ -272,6 +320,8 @@ private fun HyperBypassScreen(
     onModeSelect: (OverrideMode) -> Unit,
     onToggleAuto: (Boolean) -> Unit,
     onToggleWireless: (Boolean) -> Unit,
+    onToggleWeakAdapterAutoExit: (Boolean) -> Unit,
+    onTestBypass: () -> Unit,
     onStepMinBattery: (Int) -> Unit,
     onStepDebounce: (Int) -> Unit,
     onTogglePackage: (String) -> Unit,
@@ -397,6 +447,18 @@ private fun HyperBypassScreen(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
 
+                        if (runtime.bypassUnhealthy) {
+                            Text(
+                                text = stringResource(
+                                    R.string.status_weak_adapter_warning,
+                                    tel.batteryCurrentMa
+                                ),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = accentAmber
+                            )
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -469,7 +531,7 @@ private fun HyperBypassScreen(
                 }
             }
 
-            // 2. 权限与硬件环境自检
+            // 2a. 必要权限
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -477,7 +539,7 @@ private fun HyperBypassScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.check_section_title),
+                            text = stringResource(R.string.check_section_required),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -490,6 +552,28 @@ private fun HyperBypassScreen(
                             stringResource(R.string.check_mca_title),
                             tel.mcaSupported,
                             if (tel.mcaSupported) stringResource(R.string.check_mca_ok) else stringResource(R.string.check_mca_missing)
+                        )
+                        TextButton(
+                            text = stringResource(R.string.action_test_bypass),
+                            onClick = onTestBypass,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
+                }
+            }
+
+            // 2b. 可选设置
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.check_section_optional),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                         CheckRow(
                             stringResource(R.string.check_notif_title),
@@ -555,6 +639,25 @@ private fun HyperBypassScreen(
                                 )
                             }
                             Switch(checked = config.includeWireless, onCheckedChange = onToggleWireless)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.policy_weak_adapter_title), fontSize = 15.sp)
+                                Text(
+                                    stringResource(R.string.policy_weak_adapter_summary),
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            Switch(
+                                checked = config.weakAdapterAutoExit,
+                                onCheckedChange = onToggleWeakAdapterAutoExit
+                            )
                         }
 
                         StepperRow(
