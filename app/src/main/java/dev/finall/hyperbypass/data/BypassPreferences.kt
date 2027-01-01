@@ -27,7 +27,8 @@ data class BypassConfig(
     val thermalGuardEnabled: Boolean = false,
     val thermalLimitC: Int = 42,
     val thermalResumeC: Int = 38,
-    val triggerOnHotspot: Boolean = false
+    val triggerOnHotspot: Boolean = false,
+    val onboardingDone: Boolean = false
 )
 
 internal fun sanitizeBypassConfig(cfg: BypassConfig): BypassConfig {
@@ -79,6 +80,7 @@ class BypassPreferences(context: Context) {
                 .putInt(KEY_THERMAL_LIMIT_C, 42)
                 .putInt(KEY_THERMAL_RESUME_C, 38)
                 .putBoolean(KEY_TRIGGER_ON_HOTSPOT, false)
+                .putBoolean(KEY_ONBOARDING_DONE, false)
                 .apply()
         }
         return readFromPrefs()
@@ -103,7 +105,8 @@ class BypassPreferences(context: Context) {
                 thermalGuardEnabled = prefs.getBoolean(KEY_THERMAL_GUARD_ENABLED, false),
                 thermalLimitC = prefs.getInt(KEY_THERMAL_LIMIT_C, 42),
                 thermalResumeC = prefs.getInt(KEY_THERMAL_RESUME_C, 38),
-                triggerOnHotspot = prefs.getBoolean(KEY_TRIGGER_ON_HOTSPOT, false)
+                triggerOnHotspot = prefs.getBoolean(KEY_TRIGGER_ON_HOTSPOT, false),
+                onboardingDone = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
             )
         )
     }
@@ -126,6 +129,7 @@ class BypassPreferences(context: Context) {
             .putInt(KEY_THERMAL_LIMIT_C, next.thermalLimitC)
             .putInt(KEY_THERMAL_RESUME_C, next.thermalResumeC)
             .putBoolean(KEY_TRIGGER_ON_HOTSPOT, next.triggerOnHotspot)
+            .putBoolean(KEY_ONBOARDING_DONE, next.onboardingDone)
             .apply()
         _configFlow.value = next
         return next
@@ -167,6 +171,7 @@ class BypassPreferences(context: Context) {
         private const val KEY_THERMAL_LIMIT_C = "thermal_limit_c"
         private const val KEY_THERMAL_RESUME_C = "thermal_resume_c"
         private const val KEY_TRIGGER_ON_HOTSPOT = "trigger_on_hotspot"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
 
         val DEFAULT_SUGGESTED_PACKAGES = listOf(
             "com.miHoYo.Yuanshen",

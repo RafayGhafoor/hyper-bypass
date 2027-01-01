@@ -80,14 +80,14 @@
     <string name="hero_subtitle_paused">Policy paused · manual bypass still works</string>
     <string name="hero_caption">Holds your current battery level until unplugged; your saved policy mode is unchanged</string>
     <string name="screen_title">HyperBypass bypass charging</string>
-    <string name="state_bypass_active">Bypass active (direct power)</string>
-    <string name="state_external_charging">Plugged in · charging (not bypassed)</string>
+    <string name="state_bypass_active">Bypass active</string>
+    <string name="state_external_charging">Plugged in · charging</string>
     <string name="state_unplugged_standby">Unplugged · standby</string>
     <string name="action_refresh">Refresh</string>
-    <string name="metric_battery_current">Battery current</string>
-    <string name="metric_battery_temp">Battery temp</string>
-    <string name="metric_usb_voltage">USB voltage</string>
-    <string name="metric_battery_level">Battery level</string>
+    <string name="metric_battery_current">Current</string>
+    <string name="metric_battery_temp">Temp</string>
+    <string name="metric_usb_voltage">USB</string>
+    <string name="metric_battery_level">Level</string>
     <string name="mode_auto">Auto</string>
     <string name="mode_force_bypass">Force bypass</string>
     <string name="mode_paused">Paused</string>
@@ -150,4 +150,32 @@
     <string name="filter_selected">Selected (%1$d)</string>
     <string name="filter_third_party">Third-party</string>
     <string name="apps_loading">Loading installed apps…</string>
+    <string name="apps_empty_state">No matching apps</string>
+
+    <!-- Bottom navigation tabs -->
+    <string name="tab_bypass">Bypass</string>
+    <string name="tab_automation">Automation</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_setup">Setup</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Set up HyperBypass</string>
+    <string name="onboarding_subtitle">Grant the essentials to use bypass charging; reopen this guide anytime from the main screen</string>
+    <string name="onboarding_required_progress">Required %1$d/%2$d ready</string>
+    <string name="onboarding_permissions_title">Recommended permissions &amp; shortcuts</string>
+    <string name="onboarding_root_hint">Grant HyperBypass root access in SukiSU / KernelSU, then tap “Check root” to retry</string>
+    <string name="onboarding_node_hint">Xiaomi Surge MCA bypass node not found — bypass is unavailable on this device</string>
+    <string name="action_check_root">Check root</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_open_settings">Open</string>
+    <string name="onboarding_qs_tile_title">Quick Settings tile</string>
+    <string name="onboarding_qs_tile_summary">One-tap bypass on/off from Control Center</string>
+    <string name="action_add_tile">Add</string>
+    <string name="onboarding_tile_requested">Tile request sent — confirm in Control Center</string>
+    <string name="action_finish_setup">Finish setup</string>
+    <string name="action_skip_setup">Skip for now</string>
+    <string name="onboarding_finish_hint">Complete the required items to continue</string>
+    <string name="setup_banner_missing">Root access and the bypass node are required to enable bypass</string>
+    <string name="action_open_setup">Setup guide</string>
+    <string name="setup_guide_summary">Permission check and onboarding guide</string>
 </resources>
