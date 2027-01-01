@@ -13,7 +13,11 @@ enum class Reason {
     AUTO_APP,
     SESSION_PAUSED,
     LOW_BATTERY,
-    WEAK_ADAPTER
+    WEAK_ADAPTER,
+    THERMAL_HOT,
+    HOLD_UPPER,
+    HOLD_BAND,
+    HOLD_CHARGING
 }
 
 data class PolicyInput(
@@ -58,6 +62,21 @@ object BypassPolicy {
 
         val topFgTarget = input.foregroundPackages.firstOrNull { it in cfg.targetPackages }
 
+        if (cfg.thermalGuardEnabled) {
+            val temp = telemetry.batteryTempC
+            val hot = temp >= cfg.thermalLimitC.toFloat() ||
+                (input.bypassActive &&
+                    input.previousReason == Reason.THERMAL_HOT &&
+                    temp > cfg.thermalResumeC.toFloat())
+            if (hot) {
+                return PolicyDecision(
+                    shouldBypass = true,
+                    reason = Reason.THERMAL_HOT,
+                    manualForced = false
+                )
+            }
+        }
+
         if (cfg.sessionOverride) {
             return PolicyDecision(
                 shouldBypass = true,
@@ -77,6 +96,28 @@ object BypassPolicy {
                 reason = Reason.MANUAL_FORCE,
                 manualForced = true
             )
+        }
+
+        if (cfg.holdEnabled) {
+            val upper = cfg.holdUpperPercent
+            val lower = cfg.holdLowerPercent
+            val batteryPercent = telemetry.batteryPercent
+            return when {
+                batteryPercent >= 0 && batteryPercent >= upper -> PolicyDecision(
+                    shouldBypass = true,
+                    reason = Reason.HOLD_UPPER
+                )
+                input.bypassActive &&
+                    (input.previousReason == Reason.HOLD_UPPER || input.previousReason == Reason.HOLD_BAND) &&
+                    batteryPercent > lower -> PolicyDecision(
+                    shouldBypass = true,
+                    reason = Reason.HOLD_BAND
+                )
+                else -> PolicyDecision(
+                    shouldBypass = false,
+                    reason = Reason.HOLD_CHARGING
+                )
+            }
         }
 
         // OverrideMode.AUTO

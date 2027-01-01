@@ -187,6 +187,48 @@ class MainActivity : ComponentActivity() {
                             it.copy(exitDebounceSeconds = (it.exitDebounceSeconds + delta).coerceIn(0, 30))
                         }
                     },
+                    onToggleHold = { enabled ->
+                        app.preferences.update { it.copy(holdEnabled = enabled) }
+                        BypassMonitorService.start(this@MainActivity)
+                    },
+                    onStepHoldUpper = { delta ->
+                        app.preferences.update { it.copy(holdUpperPercent = it.holdUpperPercent + delta) }
+                        BypassMonitorService.start(this@MainActivity)
+                    },
+                    onStepHoldLower = { delta ->
+                        app.preferences.update { it.copy(holdLowerPercent = it.holdLowerPercent + delta) }
+                        BypassMonitorService.start(this@MainActivity)
+                    },
+                    onHoldCurrentLevel = {
+                        val percent = app.runtimeFlow.value.telemetry.batteryPercent
+                        if (percent >= 0) {
+                            val upper = percent.coerceIn(20, 100)
+                            val lower = (percent - 3).coerceAtLeast(5).coerceAtMost(upper - 1)
+                            app.preferences.update {
+                                it.copy(
+                                    holdEnabled = true,
+                                    holdUpperPercent = upper,
+                                    holdLowerPercent = lower
+                                )
+                            }
+                            BypassMonitorService.start(this@MainActivity)
+                            notice = getString(R.string.policy_hold_current_notice, upper, lower)
+                        } else {
+                            notice = getString(R.string.policy_hold_current_unavailable)
+                        }
+                    },
+                    onToggleThermal = { enabled ->
+                        app.preferences.update { it.copy(thermalGuardEnabled = enabled) }
+                        BypassMonitorService.start(this@MainActivity)
+                    },
+                    onStepThermalLimit = { delta ->
+                        app.preferences.update { it.copy(thermalLimitC = it.thermalLimitC + delta) }
+                        BypassMonitorService.start(this@MainActivity)
+                    },
+                    onStepThermalResume = { delta ->
+                        app.preferences.update { it.copy(thermalResumeC = it.thermalResumeC + delta) }
+                        BypassMonitorService.start(this@MainActivity)
+                    },
                     onTogglePackage = { pkg ->
                         app.preferences.togglePackage(pkg)
                         BypassMonitorService.start(this@MainActivity)
@@ -324,6 +366,13 @@ private fun HyperBypassScreen(
     onTestBypass: () -> Unit,
     onStepMinBattery: (Int) -> Unit,
     onStepDebounce: (Int) -> Unit,
+    onToggleHold: (Boolean) -> Unit,
+    onStepHoldUpper: (Int) -> Unit,
+    onStepHoldLower: (Int) -> Unit,
+    onHoldCurrentLevel: () -> Unit,
+    onToggleThermal: (Boolean) -> Unit,
+    onStepThermalLimit: (Int) -> Unit,
+    onStepThermalResume: (Int) -> Unit,
     onTogglePackage: (String) -> Unit,
     onRefreshTelemetry: () -> Unit,
     onRequestNotifPermission: () -> Unit,
@@ -672,6 +721,89 @@ private fun HyperBypassScreen(
                             onMinus = { onStepDebounce(-1) },
                             onPlus = { onStepDebounce(1) }
                         )
+                    }
+                }
+            }
+
+            // 3b. 电池健康（电量保持 / 温度保护）
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.policy_battery_health_title),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.policy_hold_title), fontSize = 15.sp)
+                                Text(
+                                    stringResource(R.string.policy_hold_summary),
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            Switch(checked = config.holdEnabled, onCheckedChange = onToggleHold)
+                        }
+                        if (config.holdEnabled) {
+                            StepperRow(
+                                title = stringResource(R.string.policy_hold_upper_title),
+                                valueText = stringResource(R.string.unit_percent, config.holdUpperPercent),
+                                onMinus = { onStepHoldUpper(-5) },
+                                onPlus = { onStepHoldUpper(5) }
+                            )
+                            StepperRow(
+                                title = stringResource(R.string.policy_hold_lower_title),
+                                valueText = stringResource(R.string.unit_percent, config.holdLowerPercent),
+                                onMinus = { onStepHoldLower(-5) },
+                                onPlus = { onStepHoldLower(5) }
+                            )
+                            TextButton(
+                                text = stringResource(R.string.policy_hold_current_action),
+                                onClick = onHoldCurrentLevel,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.textButtonColorsPrimary()
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.policy_thermal_title), fontSize = 15.sp)
+                                Text(
+                                    stringResource(R.string.policy_thermal_summary),
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            Switch(
+                                checked = config.thermalGuardEnabled,
+                                onCheckedChange = onToggleThermal
+                            )
+                        }
+                        if (config.thermalGuardEnabled) {
+                            StepperRow(
+                                title = stringResource(R.string.policy_thermal_limit_title),
+                                valueText = stringResource(R.string.unit_celsius, config.thermalLimitC),
+                                onMinus = { onStepThermalLimit(-1) },
+                                onPlus = { onStepThermalLimit(1) }
+                            )
+                            StepperRow(
+                                title = stringResource(R.string.policy_thermal_resume_title),
+                                valueText = stringResource(R.string.unit_celsius, config.thermalResumeC),
+                                onMinus = { onStepThermalResume(-1) },
+                                onPlus = { onStepThermalResume(1) }
+                            )
+                        }
                     }
                 }
             }

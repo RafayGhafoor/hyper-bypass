@@ -341,6 +341,9 @@ class BypassMonitorService : Service() {
                 if (topFg != null) resolveAppLabel(topFg) else getString(R.string.status_manual_mode)
             Reason.AUTO_APP, Reason.SESSION_PAUSED, Reason.LOW_BATTERY ->
                 triggerPkg?.let { resolveAppLabel(it) } ?: ""
+            Reason.THERMAL_HOT -> getString(R.string.trigger_thermal_label)
+            Reason.HOLD_UPPER, Reason.HOLD_BAND -> getString(R.string.trigger_hold_label)
+            Reason.HOLD_CHARGING -> ""
             else -> ""
         }
 
@@ -356,6 +359,10 @@ class BypassMonitorService : Service() {
             )
             Reason.LOW_BATTERY -> getString(R.string.status_auto_low_battery, cfg.minBatteryPercent)
             Reason.WEAK_ADAPTER -> getString(R.string.status_weak_adapter_release)
+            Reason.THERMAL_HOT -> getString(R.string.status_thermal_bypass, telemetry.batteryTempC)
+            Reason.HOLD_UPPER, Reason.HOLD_BAND ->
+                getString(R.string.status_hold_bypass, cfg.holdUpperPercent)
+            Reason.HOLD_CHARGING -> getString(R.string.status_hold_charging, cfg.holdUpperPercent)
             Reason.IDLE -> if (topFg != null) {
                 getString(R.string.status_plugged_foreground, resolveAppLabel(topFg))
             } else {

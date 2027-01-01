@@ -62,7 +62,12 @@
     <string name="status_weak_adapter_release">Charger can\'t keep up — bypass released, charging</string>
     <string name="status_write_failed">Couldn\'t apply bypass (write failed)</string>
     <string name="status_weak_adapter_warning">Charger can\'t keep up — battery is draining (%1$d mA)</string>
+    <string name="status_thermal_bypass">Thermal guard: %1$.1f°C — bypassing</string>
+    <string name="status_hold_bypass">Battery hold: bypassing (upper %1$d%%)</string>
+    <string name="status_hold_charging">Battery hold: charging to %1$d%%</string>
     <string name="trigger_default_bypass">Bypass charging</string>
+    <string name="trigger_thermal_label">Cooling</string>
+    <string name="trigger_hold_label">Hold</string>
 
     <!-- Main screen -->
     <string name="hero_bypass_now">Bypass now</string>
@@ -120,7 +125,21 @@
     <string name="policy_weak_adapter_summary">Off: only warn; on: resume charging automatically</string>
     <string name="policy_min_battery_title">Min battery for auto mode</string>
     <string name="policy_debounce_title">Switch-out debounce delay</string>
+    <string name="policy_battery_health_title">Battery health</string>
+    <string name="policy_hold_title">Battery hold</string>
+    <string name="policy_hold_summary">Charge to the upper limit, bypass, resume below the lower limit</string>
+    <string name="policy_hold_upper_title">Charge to</string>
+    <string name="policy_hold_lower_title">Resume below</string>
+    <string name="policy_hold_current_action">Hold at current level</string>
+    <string name="policy_hold_current_notice">Battery hold set to %1$d%% (resume below %2$d%%)</string>
+    <string name="policy_hold_current_unavailable">Current battery level unavailable</string>
+    <string name="policy_thermal_title">Thermal protection</string>
+    <string name="policy_thermal_summary">Switch to bypass when the battery gets hot; resume when cool</string>
+    <string name="policy_thermal_limit_title">Bypass above</string>
+    <string name="policy_thermal_resume_title">Resume below</string>
     <string name="unit_seconds">%1$d s</string>
+    <string name="unit_percent">%1$d%%</string>
+    <string name="unit_celsius">%1$d°C</string>
     <string name="apps_section_title">Custom trigger packages (%1$d selected)</string>
     <string name="apps_search_hint">Search app name or package</string>
     <string name="filter_all">All</string>
