@@ -31,7 +31,8 @@ class BypassPolicyTest {
         holdLowerPercent: Int = 75,
         thermalGuardEnabled: Boolean = false,
         thermalLimitC: Int = 42,
-        thermalResumeC: Int = 38
+        thermalResumeC: Int = 38,
+        triggerOnHotspot: Boolean = false
     ) = BypassConfig(
         autoEnabled = autoEnabled,
         targetPackages = targetPackages,
@@ -46,7 +47,8 @@ class BypassPolicyTest {
         holdLowerPercent = holdLowerPercent,
         thermalGuardEnabled = thermalGuardEnabled,
         thermalLimitC = thermalLimitC,
-        thermalResumeC = thermalResumeC
+        thermalResumeC = thermalResumeC,
+        triggerOnHotspot = triggerOnHotspot
     )
 
     private fun telemetry(
@@ -72,7 +74,8 @@ class BypassPolicyTest {
         pausedSessionPkg: String? = null,
         bypassActive: Boolean = false,
         previousReason: Reason? = null,
-        weakAdapterLatched: Boolean = false
+        weakAdapterLatched: Boolean = false,
+        tetheringActive: Boolean = false
     ) = PolicyInput(
         config = config,
         telemetry = telemetry,
@@ -83,7 +86,8 @@ class BypassPolicyTest {
         pausedSessionPkg = pausedSessionPkg,
         bypassActive = bypassActive,
         previousReason = previousReason,
-        weakAdapterLatched = weakAdapterLatched
+        weakAdapterLatched = weakAdapterLatched,
+        tetheringActive = tetheringActive
     )
 
     @Test
@@ -643,5 +647,178 @@ class BypassPolicyTest {
         )
         assertFalse(paused.shouldBypass)
         assertEquals(Reason.PAUSED, paused.reason)
+    }
+
+    @Test
+    fun hotspotEnabledAndTetheringTriggersBypassAtFloor() {
+        val decision = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = true, minBatteryPercent = 20),
+                telemetry = telemetry(batteryPercent = 20),
+                foregroundPackages = emptyList(),
+                tetheringActive = true
+            )
+        )
+        assertTrue(decision.shouldBypass)
+        assertEquals(Reason.HOTSPOT, decision.reason)
+        assertTrue(decision.batteryAllowed)
+        assertNull(decision.triggerPkg)
+
+        val unknownPercent = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = true, minBatteryPercent = 20),
+                telemetry = telemetry(batteryPercent = -1),
+                tetheringActive = true
+            )
+        )
+        assertTrue(unknownPercent.shouldBypass)
+        assertEquals(Reason.HOTSPOT, unknownPercent.reason)
+        assertTrue(unknownPercent.batteryAllowed)
+    }
+
+    @Test
+    fun hotspotDisabledOrNotTetheringDoesNotTrigger() {
+        val disabled = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = false),
+                telemetry = telemetry(batteryPercent = 80),
+                foregroundPackages = emptyList(),
+                tetheringActive = true
+            )
+        )
+        assertFalse(disabled.shouldBypass)
+        assertEquals(Reason.IDLE, disabled.reason)
+
+        val notTethering = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = true),
+                telemetry = telemetry(batteryPercent = 80),
+                foregroundPackages = emptyList(),
+                tetheringActive = false
+            )
+        )
+        assertFalse(notTethering.shouldBypass)
+        assertEquals(Reason.IDLE, notTethering.reason)
+    }
+
+    @Test
+    fun hotspotLowBatteryReturnsLowBattery() {
+        val decision = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = true, minBatteryPercent = 20),
+                telemetry = telemetry(batteryPercent = 19),
+                foregroundPackages = emptyList(),
+                tetheringActive = true
+            )
+        )
+        assertFalse(decision.shouldBypass)
+        assertEquals(Reason.LOW_BATTERY, decision.reason)
+        assertFalse(decision.batteryAllowed)
+    }
+
+    @Test
+    fun hotspotHysteresisKeepsAtFloorMinus4AndReleasesBelowFloorMinus5() {
+        val kept = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = true, minBatteryPercent = 20),
+                telemetry = telemetry(batteryPercent = 16),
+                foregroundPackages = emptyList(),
+                bypassActive = true,
+                previousReason = Reason.HOTSPOT,
+                tetheringActive = true
+            )
+        )
+        assertTrue(kept.shouldBypass)
+        assertEquals(Reason.HOTSPOT, kept.reason)
+        assertTrue(kept.batteryAllowed)
+
+        val boundary = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = true, minBatteryPercent = 20),
+                telemetry = telemetry(batteryPercent = 15),
+                foregroundPackages = emptyList(),
+                bypassActive = true,
+                previousReason = Reason.HOTSPOT,
+                tetheringActive = true
+            )
+        )
+        assertTrue(boundary.shouldBypass)
+        assertEquals(Reason.HOTSPOT, boundary.reason)
+        assertTrue(boundary.batteryAllowed)
+
+        val released = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = true, minBatteryPercent = 20),
+                telemetry = telemetry(batteryPercent = 14),
+                foregroundPackages = emptyList(),
+                bypassActive = true,
+                previousReason = Reason.HOTSPOT,
+                tetheringActive = true
+            )
+        )
+        assertFalse(released.shouldBypass)
+        assertEquals(Reason.LOW_BATTERY, released.reason)
+        assertFalse(released.batteryAllowed)
+    }
+
+    @Test
+    fun hotspotDoesNotOverrideManualSessionOrForceOnAtLowBattery() {
+        val session = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = true, minBatteryPercent = 20, sessionOverride = true),
+                telemetry = telemetry(batteryPercent = 5),
+                foregroundPackages = emptyList(),
+                tetheringActive = true
+            )
+        )
+        assertTrue(session.shouldBypass)
+        assertEquals(Reason.MANUAL_SESSION, session.reason)
+        assertTrue(session.manualForced)
+
+        val force = BypassPolicy.evaluate(
+            input(
+                config = config(
+                    triggerOnHotspot = true,
+                    minBatteryPercent = 20,
+                    overrideMode = OverrideMode.FORCE_ON
+                ),
+                telemetry = telemetry(batteryPercent = 5),
+                foregroundPackages = emptyList(),
+                tetheringActive = true
+            )
+        )
+        assertTrue(force.shouldBypass)
+        assertEquals(Reason.MANUAL_FORCE, force.reason)
+        assertTrue(force.manualForced)
+
+        val paused = BypassPolicy.evaluate(
+            input(
+                config = config(
+                    triggerOnHotspot = true,
+                    minBatteryPercent = 20,
+                    overrideMode = OverrideMode.PAUSED
+                ),
+                telemetry = telemetry(batteryPercent = 80),
+                foregroundPackages = emptyList(),
+                tetheringActive = true
+            )
+        )
+        assertFalse(paused.shouldBypass)
+        assertEquals(Reason.PAUSED, paused.reason)
+    }
+
+    @Test
+    fun autoBehaviorUnaffectedWhenHotspotTriggerDisabled() {
+        val decision = BypassPolicy.evaluate(
+            input(
+                config = config(triggerOnHotspot = false, minBatteryPercent = 20),
+                telemetry = telemetry(batteryPercent = 20),
+                foregroundPackages = listOf(other, target),
+                tetheringActive = true
+            )
+        )
+        assertTrue(decision.shouldBypass)
+        assertEquals(Reason.AUTO_APP, decision.reason)
+        assertEquals(target, decision.triggerPkg)
     }
 }

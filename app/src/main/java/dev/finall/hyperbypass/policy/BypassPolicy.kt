@@ -17,7 +17,8 @@ enum class Reason {
     THERMAL_HOT,
     HOLD_UPPER,
     HOLD_BAND,
-    HOLD_CHARGING
+    HOLD_CHARGING,
+    HOTSPOT
 }
 
 data class PolicyInput(
@@ -30,7 +31,8 @@ data class PolicyInput(
     val pausedSessionPkg: String?,
     val bypassActive: Boolean,
     val previousReason: Reason?,
-    val weakAdapterLatched: Boolean = false
+    val weakAdapterLatched: Boolean = false,
+    val tetheringActive: Boolean = false
 )
 
 data class PolicyDecision(
@@ -116,6 +118,29 @@ object BypassPolicy {
                 else -> PolicyDecision(
                     shouldBypass = false,
                     reason = Reason.HOLD_CHARGING
+                )
+            }
+        }
+
+        if (cfg.triggerOnHotspot && input.tetheringActive) {
+            val batteryPercent = telemetry.batteryPercent
+            val hotspotBatteryAllowed = when {
+                batteryPercent < 0 -> true
+                input.bypassActive && input.previousReason == Reason.HOTSPOT ->
+                    batteryPercent >= maxOf(0, cfg.minBatteryPercent - BATTERY_HYSTERESIS_PERCENT)
+                else -> batteryPercent >= cfg.minBatteryPercent
+            }
+            return if (hotspotBatteryAllowed) {
+                PolicyDecision(
+                    shouldBypass = true,
+                    reason = Reason.HOTSPOT,
+                    batteryAllowed = true
+                )
+            } else {
+                PolicyDecision(
+                    shouldBypass = false,
+                    reason = Reason.LOW_BATTERY,
+                    batteryAllowed = false
                 )
             }
         }

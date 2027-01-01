@@ -65,9 +65,11 @@
     <string name="status_thermal_bypass">Thermal guard: %1$.1f°C — bypassing</string>
     <string name="status_hold_bypass">Battery hold: bypassing (upper %1$d%%)</string>
     <string name="status_hold_charging">Battery hold: charging to %1$d%%</string>
+    <string name="status_hotspot_bypass">Hotspot active — bypass on</string>
     <string name="trigger_default_bypass">Bypass charging</string>
     <string name="trigger_thermal_label">Cooling</string>
     <string name="trigger_hold_label">Hold</string>
+    <string name="trigger_hotspot_label">Hotspot</string>
 
     <!-- Main screen -->
     <string name="hero_bypass_now">Bypass now</string>
@@ -121,6 +123,8 @@
     <string name="policy_auto_summary">Monitors only while plugged in and screen on; unplugging restores charging</string>
     <string name="policy_wireless_title">Enable bypass on wireless charging too</string>
     <string name="policy_wireless_summary">Bypass on wireless chargers too</string>
+    <string name="policy_hotspot_title">Bypass while hotspot is on</string>
+    <string name="policy_hotspot_summary">Automatically bypass while tethering (respects min battery)</string>
     <string name="policy_weak_adapter_title">Auto-release bypass if charger is too weak</string>
     <string name="policy_weak_adapter_summary">Off: only warn; on: resume charging automatically</string>
     <string name="policy_min_battery_title">Min battery for auto mode</string>

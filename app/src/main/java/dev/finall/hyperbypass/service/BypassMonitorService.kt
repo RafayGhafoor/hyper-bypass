@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.net.TetheringInterface
+import android.net.TetheringManager
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.service.quicksettings.TileService
@@ -21,6 +24,7 @@ import dev.finall.hyperbypass.policy.BypassPolicy
 import dev.finall.hyperbypass.power.PowerTelemetry
 import dev.finall.hyperbypass.policy.PolicyInput
 import dev.finall.hyperbypass.policy.Reason
+import dev.finall.hyperbypass.receiver.AutomationContract
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +53,10 @@ class BypassMonitorService : Service() {
     private var lastMatchTimeMs: Long = 0L
     private var pausedSessionPkg: String? = null
     private var lastDecisionReason: Reason? = null
+    private var tetheringActive = false
+    private var tetheringManager: TetheringManager? = null
+    private var tetheringCallback: TetheringManager.TetheringEventCallback? = null
+    private var lastBroadcastSignature: String? = null
     private val labelCache = HashMap<String, String>()
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -81,6 +89,7 @@ class BypassMonitorService : Service() {
         super.onCreate()
         app = HyperBypassApp.from(this)
         powerManager = getSystemService(PowerManager::class.java)
+        observeTethering()
 
         app.islandManager.cancelIsland()
         val standby = app.islandManager.buildStandbyNotification(
@@ -149,6 +158,13 @@ class BypassMonitorService : Service() {
         } catch (_: Exception) {
         }
         try {
+            tetheringCallback?.let { cb ->
+                tetheringManager?.unregisterTetheringEventCallback(cb)
+            }
+        } catch (_: Exception) {
+        }
+        tetheringCallback = null
+        try {
             app.controller.disableBypass()
         } catch (_: Exception) {
         }
@@ -165,12 +181,43 @@ class BypassMonitorService : Service() {
                 bypassUnhealthy = false
             )
         }
+        publishStateIfChanged()
         scope.cancel()
         requestTileRefresh()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun observeTethering() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            val manager = getSystemService(TetheringManager::class.java) ?: return
+            tetheringManager = manager
+            val callback = object : TetheringManager.TetheringEventCallback {
+                override fun onTetheredInterfacesChanged(interfaces: MutableSet<TetheringInterface>) {
+                    tetheringActive = interfaces.isNotEmpty()
+                    wakeup.trySend(Unit)
+                }
+            }
+            tetheringCallback = callback
+            manager.registerTetheringEventCallback(mainExecutor, callback)
+        } catch (_: Exception) {
+            tetheringActive = false
+        }
+    }
+
+    private fun publishStateIfChanged() {
+        try {
+            val snapshot = app.runtimeFlow.value
+            val cfg = app.preferences.current
+            val signature = AutomationContract.stateSignature(snapshot, cfg)
+            if (signature == lastBroadcastSignature) return
+            lastBroadcastSignature = signature
+            sendBroadcast(AutomationContract.buildStateIntent(snapshot, cfg))
+        } catch (_: Exception) {
+        }
+    }
 
     private fun observeConfigChanges() {
         scope.launch {
@@ -258,6 +305,7 @@ class BypassMonitorService : Service() {
                     bypassUnhealthy = false
                 )
             }
+            publishStateIfChanged()
             return 4000L
         }
 
@@ -288,9 +336,11 @@ class BypassMonitorService : Service() {
                     activeTriggerLabel = "",
                     telemetry = telemetry,
                     lastEventMessage = getString(R.string.status_unplugged_standby),
-                    bypassUnhealthy = false
+                    bypassUnhealthy = false,
+                    lastReason = Reason.NO_POWER.name
                 )
             }
+            publishStateIfChanged()
             requestTileRefresh()
             return Long.MAX_VALUE
         }
@@ -317,7 +367,8 @@ class BypassMonitorService : Service() {
                 pausedSessionPkg = pausedSessionPkg,
                 bypassActive = bypassActive,
                 previousReason = lastDecisionReason,
-                weakAdapterLatched = weakAdapterLatched
+                weakAdapterLatched = weakAdapterLatched,
+                tetheringActive = tetheringActive
             )
         )
         lastDecisionReason = decision.reason
@@ -343,6 +394,7 @@ class BypassMonitorService : Service() {
                 triggerPkg?.let { resolveAppLabel(it) } ?: ""
             Reason.THERMAL_HOT -> getString(R.string.trigger_thermal_label)
             Reason.HOLD_UPPER, Reason.HOLD_BAND -> getString(R.string.trigger_hold_label)
+            Reason.HOTSPOT -> getString(R.string.trigger_hotspot_label)
             Reason.HOLD_CHARGING -> ""
             else -> ""
         }
@@ -363,6 +415,7 @@ class BypassMonitorService : Service() {
             Reason.HOLD_UPPER, Reason.HOLD_BAND ->
                 getString(R.string.status_hold_bypass, cfg.holdUpperPercent)
             Reason.HOLD_CHARGING -> getString(R.string.status_hold_charging, cfg.holdUpperPercent)
+            Reason.HOTSPOT -> getString(R.string.status_hotspot_bypass)
             Reason.IDLE -> if (topFg != null) {
                 getString(R.string.status_plugged_foreground, resolveAppLabel(topFg))
             } else {
@@ -393,9 +446,11 @@ class BypassMonitorService : Service() {
                         foregroundPackage = topFg,
                         telemetry = telemetry,
                         lastEventMessage = getString(R.string.status_write_failed),
-                        bypassUnhealthy = bypassUnhealthy
+                        bypassUnhealthy = bypassUnhealthy,
+                        lastReason = decision.reason.name
                     )
                 }
+                publishStateIfChanged()
                 requestTileRefresh()
                 return 10_000L
             }
@@ -437,9 +492,11 @@ class BypassMonitorService : Service() {
                             foregroundPackage = topFg,
                             telemetry = telemetry,
                             lastEventMessage = getString(R.string.status_write_failed),
-                            bypassUnhealthy = false
+                            bypassUnhealthy = false,
+                            lastReason = decision.reason.name
                         )
                     }
+                    publishStateIfChanged()
                     return 10_000L
                 }
             } else {
@@ -461,9 +518,11 @@ class BypassMonitorService : Service() {
                 foregroundPackage = topFg,
                 telemetry = telemetry,
                 lastEventMessage = statusMsg,
-                bypassUnhealthy = bypassUnhealthy
+                bypassUnhealthy = bypassUnhealthy,
+                lastReason = decision.reason.name
             )
         }
+        publishStateIfChanged()
 
         return when {
             bypassActive -> 2000L

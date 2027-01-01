@@ -163,6 +163,10 @@ class MainActivity : ComponentActivity() {
                         app.preferences.update { it.copy(includeWireless = enabled) }
                         BypassMonitorService.start(this@MainActivity)
                     },
+                    onToggleHotspot = { enabled ->
+                        app.preferences.update { it.copy(triggerOnHotspot = enabled) }
+                        BypassMonitorService.start(this@MainActivity)
+                    },
                     onToggleWeakAdapterAutoExit = { enabled ->
                         app.preferences.update { it.copy(weakAdapterAutoExit = enabled) }
                         BypassMonitorService.start(this@MainActivity)
@@ -362,6 +366,7 @@ private fun HyperBypassScreen(
     onModeSelect: (OverrideMode) -> Unit,
     onToggleAuto: (Boolean) -> Unit,
     onToggleWireless: (Boolean) -> Unit,
+    onToggleHotspot: (Boolean) -> Unit,
     onToggleWeakAdapterAutoExit: (Boolean) -> Unit,
     onTestBypass: () -> Unit,
     onStepMinBattery: (Int) -> Unit,
@@ -688,6 +693,25 @@ private fun HyperBypassScreen(
                                 )
                             }
                             Switch(checked = config.includeWireless, onCheckedChange = onToggleWireless)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.policy_hotspot_title), fontSize = 15.sp)
+                                Text(
+                                    stringResource(R.string.policy_hotspot_summary),
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            Switch(
+                                checked = config.triggerOnHotspot,
+                                onCheckedChange = onToggleHotspot
+                            )
                         }
 
                         Row(

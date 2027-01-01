@@ -65,9 +65,11 @@
     <string name="status_thermal_bypass">温度保护：%1$.1f°C，已启用旁路</string>
     <string name="status_hold_bypass">电量保持：已旁路（充至 %1$d%% 上限）</string>
     <string name="status_hold_charging">电量保持：正在充电至 %1$d%%</string>
+    <string name="status_hotspot_bypass">热点开启：已启用旁路供电</string>
     <string name="trigger_default_bypass">旁路供电</string>
     <string name="trigger_thermal_label">温度保护</string>
     <string name="trigger_hold_label">电量保持</string>
+    <string name="trigger_hotspot_label">热点</string>
 
     <!-- Main screen -->
     <string name="hero_bypass_now">立即旁路供电</string>
@@ -121,6 +123,8 @@
     <string name="policy_auto_summary">仅在插电且亮屏时监听，拔线自动恢复充电</string>
     <string name="policy_wireless_title">无线充电也启用旁路</string>
     <string name="policy_wireless_summary">无线充电时也启用旁路</string>
+    <string name="policy_hotspot_title">开启热点时自动旁路</string>
+    <string name="policy_hotspot_summary">热点运行时自动启用旁路（受最低电量限制）</string>
     <string name="policy_weak_adapter_title">充电器供电不足时自动退出旁路</string>
     <string name="policy_weak_adapter_summary">默认仅提示，不自动恢复充电</string>
     <string name="policy_min_battery_title">自动模式最低电量</string>

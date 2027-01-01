@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -66,6 +67,17 @@
         <receiver
             android:name=".receiver.BypassActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".receiver.AutomationReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.finall.hyperbypass.action.SET_MODE" />
+                <action android:name="dev.finall.hyperbypass.action.SET_SESSION" />
+                <action android:name="dev.finall.hyperbypass.action.SYNC" />
+                <action android:name="dev.finall.hyperbypass.action.QUERY" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

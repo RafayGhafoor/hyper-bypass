@@ -83,6 +83,42 @@ The repository needs these 4 Secrets:
 
 ---
 
+## Automation
+
+HyperBypass exposes an exported broadcast receiver,
+`dev.finall.hyperbypass.receiver.AutomationReceiver`, for external automation.
+It only supports mode, session, sync and query actions — no shell access.
+
+```bash
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.SET_MODE --es mode force
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.SET_MODE --es mode auto
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.SET_SESSION --ez enabled true
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.SET_SESSION --ez enabled false
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.QUERY
+```
+
+- `SET_MODE`: `mode` is `auto` / `force` (or `force_on`) / `paused`
+  (case-insensitive); an optional boolean `session` extra also updates the
+  session override.
+- `SET_SESSION`: `enabled` boolean (or string `state`: `on`/`off`/`true`/`false`/`1`/`0`)
+  sets the one-shot session bypass.
+- `SYNC`: just wakes the monitor service to re-sync state.
+- `QUERY`: immediately broadcasts the current cached state.
+
+State changes and `QUERY` responses broadcast `dev.finall.hyperbypass.action.STATE`
+with extras `override_mode`, `session_override`, `bypass_active`,
+`bypass_unhealthy`, `external_power`, `battery_percent`, `battery_current_ma`,
+`battery_temp_c`, `usb_voltage_mv` and `reason`.
+
+In **Tasker**, use an *Intent Received* event for
+`dev.finall.hyperbypass.action.STATE`, and a *Send Intent* action with
+Action=`dev.finall.hyperbypass.action.SET_MODE`, Extra `mode:force`,
+Target=Broadcast Receiver, Package `dev.finall.hyperbypass`,
+Class `dev.finall.hyperbypass.receiver.AutomationReceiver`. MacroDroid works the
+same way via its Send Intent / Intent Received actions.
+
+---
+
 ## Localization
 
 UI text is localized through Android string resources: Chinese is the default
@@ -92,3 +128,5 @@ language automatically.
 ## License
 
 [MITNC-1.0](LICENSE)
+
+> Note: automation broadcasts need the app process to be wakeable. Keep HyperBypass unrestricted in background / allow autostart on HyperOS; during normal operation the foreground monitor service is running and receives them directly.
