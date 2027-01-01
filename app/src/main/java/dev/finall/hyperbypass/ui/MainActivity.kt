@@ -130,6 +130,17 @@ class MainActivity : ComponentActivity() {
                     notifEnabled = notifEnabled,
                     promotedEnabled = promotedEnabled,
                     batteryUnrestricted = batteryUnrestricted,
+                    onSetSessionBypass = { enabled ->
+                        app.preferences.update { it.copy(sessionOverride = enabled) }
+                        BypassMonitorService.start(this@MainActivity)
+                    },
+                    onStopBypass = {
+                        app.preferences.update { it.copy(sessionOverride = false) }
+                        BypassMonitorService.start(
+                            this@MainActivity,
+                            BypassMonitorService.ACTION_PAUSE_CURRENT
+                        )
+                    },
                     onModeSelect = { mode ->
                         app.preferences.setOverrideMode(mode)
                         BypassMonitorService.start(this@MainActivity)
@@ -256,6 +267,8 @@ private fun HyperBypassScreen(
     notifEnabled: Boolean,
     promotedEnabled: Boolean,
     batteryUnrestricted: Boolean,
+    onSetSessionBypass: (Boolean) -> Unit,
+    onStopBypass: () -> Unit,
     onModeSelect: (OverrideMode) -> Unit,
     onToggleAuto: (Boolean) -> Unit,
     onToggleWireless: (Boolean) -> Unit,
@@ -299,6 +312,42 @@ private fun HyperBypassScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // 0. 一键旁路供电（会话级）
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val bypassActive = config.sessionOverride || runtime.bypassActive
+                        val heroSubtitle = when {
+                            bypassActive -> stringResource(R.string.hero_subtitle_bypassing)
+                            !tel.isExternalPowerConnected -> stringResource(R.string.hero_subtitle_unplugged)
+                            config.overrideMode == OverrideMode.PAUSED -> stringResource(R.string.hero_subtitle_paused)
+                            else -> stringResource(R.string.hero_subtitle_plugged, tel.batteryPercent)
+                        }
+                        TextButton(
+                            text = stringResource(
+                                if (bypassActive) R.string.hero_stop_bypass else R.string.hero_bypass_now
+                            ),
+                            onClick = { if (bypassActive) onStopBypass() else onSetSessionBypass(true) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                        Text(
+                            text = heroSubtitle,
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        Text(
+                            text = stringResource(R.string.hero_caption),
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
+            }
+
             // 1. 实时状态与遥测卡片
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {

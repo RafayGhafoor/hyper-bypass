@@ -16,13 +16,14 @@ class BypassTileService : TileService() {
     override fun onClick() {
         super.onClick()
         val app = HyperBypassApp.from(this)
-        val next = when (app.preferences.current.overrideMode) {
-            OverrideMode.AUTO -> OverrideMode.FORCE_ON
-            OverrideMode.FORCE_ON -> OverrideMode.PAUSED
-            OverrideMode.PAUSED -> OverrideMode.AUTO
+        val active = app.preferences.current.sessionOverride || app.runtimeFlow.value.bypassActive
+        if (active) {
+            app.preferences.update { it.copy(sessionOverride = false) }
+            BypassMonitorService.start(this, BypassMonitorService.ACTION_PAUSE_CURRENT)
+        } else {
+            app.preferences.update { it.copy(sessionOverride = true) }
+            BypassMonitorService.start(this)
         }
-        app.preferences.setOverrideMode(next)
-        BypassMonitorService.start(this)
         refreshTile()
     }
 
@@ -31,34 +32,19 @@ class BypassTileService : TileService() {
         val app = HyperBypassApp.from(this)
         val cfg = app.preferences.current
         val rt = app.runtimeFlow.value
+        val active = rt.bypassActive || cfg.sessionOverride
 
-        when (cfg.overrideMode) {
-            OverrideMode.FORCE_ON -> {
-                tile.state = Tile.STATE_ACTIVE
-                tile.label = getString(R.string.tile_force_on)
-                tile.subtitle = if (rt.bypassActive) {
-                    "${rt.telemetry.batteryCurrentMa}mA"
-                } else {
-                    getString(R.string.tile_force_on_waiting)
-                }
-            }
-            OverrideMode.PAUSED -> {
-                tile.state = Tile.STATE_INACTIVE
-                tile.label = getString(R.string.tile_paused)
-                tile.subtitle = getString(R.string.tile_normal_charging)
-            }
-            OverrideMode.AUTO -> {
-                tile.state = if (rt.bypassActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-                tile.label = if (rt.bypassActive) {
-                    getString(R.string.tile_auto_running)
-                } else {
-                    getString(R.string.tile_auto)
-                }
-                tile.subtitle = if (rt.bypassActive) {
-                    rt.activeTriggerLabel.ifBlank { "${rt.telemetry.batteryCurrentMa}mA" }
-                } else {
-                    getString(R.string.tile_target_count, cfg.targetPackages.size)
-                }
+        if (active) {
+            tile.state = Tile.STATE_ACTIVE
+            tile.label = getString(R.string.tile_bypass_on)
+            tile.subtitle = "${rt.telemetry.batteryCurrentMa}mA"
+        } else {
+            tile.state = Tile.STATE_INACTIVE
+            tile.label = getString(R.string.tile_bypass_off)
+            tile.subtitle = when {
+                cfg.overrideMode == OverrideMode.PAUSED -> getString(R.string.tile_subtitle_paused)
+                !rt.telemetry.isExternalPowerConnected -> getString(R.string.tile_subtitle_unplugged)
+                else -> getString(R.string.tile_subtitle_tap)
             }
         }
         tile.updateTile()

@@ -11,6 +11,11 @@
     <string name="tile_auto_running">旁路运行中</string>
     <string name="tile_auto">旁路自动</string>
     <string name="tile_target_count">%1$d 个应用</string>
+    <string name="tile_bypass_on">旁路供电中</string>
+    <string name="tile_bypass_off">立即旁路</string>
+    <string name="tile_subtitle_paused">策略已暂停</string>
+    <string name="tile_subtitle_unplugged">未插电</string>
+    <string name="tile_subtitle_tap">点按立即旁路</string>
 
     <!-- Notification channels -->
     <string name="channel_island_name">旁路供电超级岛</string>
@@ -40,6 +45,7 @@
     <string name="status_unplugged_standby">未插电 · 已休眠待机</string>
     <string name="status_plugged_charging">已插电 · 正常充电中</string>
     <string name="status_paused_manual">已手动暂停旁路</string>
+    <string name="status_session_bypass">手动旁路供电中（拔线后自动结束）</string>
     <string name="status_manual_mode">手动模式</string>
     <string name="status_force_bypass_active">手动强制旁路供电中</string>
     <string name="status_force_bypass_low_battery">电量低于 %1$d%%，暂缓强制旁路</string>
@@ -53,6 +59,13 @@
     <string name="trigger_default_bypass">旁路供电</string>
 
     <!-- Main screen -->
+    <string name="hero_bypass_now">立即旁路供电</string>
+    <string name="hero_stop_bypass">停止旁路，恢复充电</string>
+    <string name="hero_subtitle_bypassing">旁路供电中 · 点按恢复充电</string>
+    <string name="hero_subtitle_plugged">已插电 %1$d%% · 点按立即旁路</string>
+    <string name="hero_subtitle_unplugged">未插电 · 插电后可用</string>
+    <string name="hero_subtitle_paused">策略已暂停 · 手动旁路仍可用</string>
+    <string name="hero_caption">旁路会保持当前电量直到拔线，不改变已保存的策略模式</string>
     <string name="screen_title">HyperBypass 旁路供电</string>
     <string name="state_bypass_active">旁路直供运行中</string>
     <string name="state_external_charging">外接充电中（未旁路）</string>

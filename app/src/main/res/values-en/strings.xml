@@ -11,6 +11,11 @@
     <string name="tile_auto_running">Bypass active</string>
     <string name="tile_auto">Bypass auto</string>
     <string name="tile_target_count">%1$d apps</string>
+    <string name="tile_bypass_on">Bypassing</string>
+    <string name="tile_bypass_off">Bypass now</string>
+    <string name="tile_subtitle_paused">Policy paused</string>
+    <string name="tile_subtitle_unplugged">Not plugged in</string>
+    <string name="tile_subtitle_tap">Tap to bypass</string>
 
     <!-- Notification channels -->
     <string name="channel_island_name">Bypass charging island</string>
@@ -40,6 +45,7 @@
     <string name="status_unplugged_standby">Unplugged · sleeping in standby</string>
     <string name="status_plugged_charging">Plugged in · charging normally</string>
     <string name="status_paused_manual">Bypass paused manually</string>
+    <string name="status_session_bypass">Manual bypass active (ends when unplugged)</string>
     <string name="status_manual_mode">Manual mode</string>
     <string name="status_force_bypass_active">Manual force bypass active</string>
     <string name="status_force_bypass_low_battery">Battery below %1$d%% — force bypass deferred</string>
@@ -53,6 +59,13 @@
     <string name="trigger_default_bypass">Bypass charging</string>
 
     <!-- Main screen -->
+    <string name="hero_bypass_now">Bypass now</string>
+    <string name="hero_stop_bypass">Stop bypass</string>
+    <string name="hero_subtitle_bypassing">Bypassing · tap to resume charging</string>
+    <string name="hero_subtitle_plugged">Plugged in at %1$d%% · tap to bypass</string>
+    <string name="hero_subtitle_unplugged">Not plugged in · connect a charger</string>
+    <string name="hero_subtitle_paused">Policy paused · manual bypass still works</string>
+    <string name="hero_caption">Holds your current battery level until unplugged; your saved policy mode is unchanged</string>
     <string name="screen_title">HyperBypass bypass charging</string>
     <string name="state_bypass_active">Bypass active (direct power)</string>
     <string name="state_external_charging">Plugged in · charging (not bypassed)</string>
